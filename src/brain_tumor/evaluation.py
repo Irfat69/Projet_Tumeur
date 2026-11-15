@@ -1,4 +1,4 @@
-"""Metrics with fixed class definitions and cluster-aware uncertainty."""
+"""Calcul des métriques et des intervalles de confiance."""
 
 import numpy as np
 from sklearn.metrics import (
@@ -16,21 +16,21 @@ from sklearn.metrics import (
 def classification_metrics(y, probabilities, class_names, threshold=0.5):
     y = np.asarray(y)
     p = np.asarray(probabilities, dtype=float)
-    if y.ndim != 1 or y.dtype.kind not in "iu" or p.ndim not in (1, 2) or len(class_names) < 2:
-        raise ValueError("Expected integer vector labels and a probability vector/matrix")
-    if not np.isfinite(threshold) or not 0 <= threshold <= 1:
-        raise ValueError("Threshold must be finite and lie in [0,1]")
     binary = len(class_names) == 2 and (p.ndim == 1 or p.shape[-1] == 1)
     p = p.reshape(-1) if binary else p
-    if len(y) == 0 or len(y) != len(p) or not np.isfinite(p).all() or np.any((p < 0) | (p > 1)):
-        raise ValueError("Expected matching nonempty labels and finite probabilities in [0,1]")
     labels = np.arange(len(class_names))
-    if not np.isin(y, labels).all():
-        raise ValueError("Labels outside the declared class order")
-    if not binary and (
-        p.shape != (len(y), len(labels)) or not np.allclose(p.sum(axis=1), 1, atol=1e-4)
+    # Vérification des entrées : labels entiers connus, probabilités entre 0 et 1.
+    if (
+        len(y) == 0
+        or len(y) != len(p)
+        or y.dtype.kind not in "iu"
+        or not np.isin(y, labels).all()
+        or not np.isfinite(p).all()
+        or np.any((p < 0) | (p > 1))
     ):
-        raise ValueError("Expected one normalized probability per declared class")
+        raise ValueError("Labels entiers et probabilités entre 0 et 1 attendus")
+    if not binary and not np.allclose(p.sum(axis=1), 1, atol=1e-4):
+        raise ValueError("Les probabilités de chaque image doivent sommer à 1")
     pred = (p >= threshold).astype(int) if binary else p.argmax(axis=1)
     precision, recall, f1, _ = precision_recall_fscore_support(
         y, pred, labels=labels, average="binary" if binary else "macro", zero_division=0
@@ -75,13 +75,15 @@ def classification_metrics(y, probabilities, class_names, threshold=0.5):
 
 
 def group_bootstrap(y, pred, groups, n_classes, repetitions=2000, seed=42):
-    """Resample allocation groups, retaining all slices and their multiplicities.
+    """Bootstrap par groupe (patient) : on tire des patients, pas des images.
 
-    Percentile intervals are conditional on this cohort/model, not clinical CIs.
+    Ces intervalles valent pour ce dataset et ce modèle, pas pour un usage clinique.
     """
     y, pred, groups = np.asarray(y), np.asarray(pred), np.asarray(groups)
     if not (len(y) == len(pred) == len(groups)) or not len(y):
         raise ValueError("Matching nonempty arrays required")
+    # Pourquoi par patient : les coupes d'un même patient se ressemblent, donc tirer
+    # les images une par une donnerait des intervalles trop étroits (trop optimistes).
     unique, inverse = np.unique(groups, return_inverse=True)
     counts = np.zeros((len(unique), n_classes * n_classes), dtype=np.int64)
     np.add.at(counts, (inverse, y * n_classes + pred), 1)
@@ -127,9 +129,9 @@ def group_bootstrap(y, pred, groups, n_classes, repetitions=2000, seed=42):
 
 
 def select_threshold(y_validation, probabilities):
-    """Historical rule: maximize validation recall, then precision, then F1.
+    """Ancienne règle : maximiser le rappel sur la validation, puis la précision, puis le F1.
 
-    This chooses an operating threshold; it does not calibrate probabilities.
+    Ça choisit un seuil de décision, ça ne calibre pas les probabilités.
     """
     scores = []
     for threshold in np.arange(0.20, 0.81, 0.01):
@@ -138,3 +140,16 @@ def select_threshold(y_validation, probabilities):
         )
         scores.append(((result["recall"], result["precision"], result["f1"]), float(threshold)))
     return max(scores, key=lambda x: x[0])[1]
+
+
+def select_threshold_youden(y_validation, probabilities):
+    """Choisit le seuil qui maximise sensibilité + spécificité - 1 sur la validation (indice de Youden)."""
+    y = np.asarray(y_validation)
+    p = np.asarray(probabilities, dtype=float).ravel()
+    best = None
+    for threshold in np.arange(0.05, 0.96, 0.01):
+        pred = p >= threshold
+        youden = pred[y == 1].mean() + (~pred[y == 0]).mean() - 1
+        if best is None or youden > best[0] + 1e-12:
+            best = (youden, float(threshold))
+    return best[1]

@@ -48,3 +48,14 @@ def test_cluster_bootstrap_preserves_slice_dependence():
     b = group_bootstrap(y, pred, groups, 2, repetitions=500)
     assert a == b and a["groups"] == 2
     assert a["intervals"]["accuracy"] == [0.0, 1.0]
+
+
+def test_youden_threshold_balances_sensitivity_and_specificity():
+    import numpy as np
+
+    from brain_tumor.evaluation import select_threshold_youden
+
+    y = np.array([0] * 50 + [1] * 50)
+    p = np.r_[np.linspace(0.0, 0.6, 50), np.linspace(0.4, 1.0, 50)]
+    threshold = select_threshold_youden(y, p)
+    assert 0.4 <= threshold <= 0.61

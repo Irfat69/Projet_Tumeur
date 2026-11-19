@@ -1,11 +1,11 @@
-"""Inference and Grad-CAM for the project's sequential MobileNetV2 graph."""
+"""Prédiction et Grad-CAM pour le modèle MobileNetV2."""
 
 from functools import lru_cache
 import numpy as np
 import tensorflow as tf
 from PIL import Image
 
-from brain_tumor.preprocessing import prepare_image
+from brain_tumor.preprocessing import normalize_mri_with_box, prepare_image, validate_image
 
 
 def model_input_spec(model):
@@ -15,13 +15,15 @@ def model_input_spec(model):
     return int(shape[1]), int(shape[2]), 3
 
 
-def preprocess_image_for_model(image, model):
+def preprocess_image_for_model(image, model, normalize=False):
     size, _, _ = model_input_spec(model)
-    return prepare_image(image, size)
+    return prepare_image(image, size, normalize)
 
 
-def predict_probabilities(image, model, classes):
-    scores = np.asarray(model(preprocess_image_for_model(image, model), training=False))[0]
+def predict_probabilities(image, model, classes, normalize=False):
+    scores = np.asarray(model(preprocess_image_for_model(image, model, normalize), training=False))[
+        0
+    ]
     expected = 1 if classes == 2 else classes
     if (
         scores.shape != (expected,)
@@ -43,9 +45,9 @@ def build_gradcam_model(model):
         )
 
     def find_feature(tensor):
-        # Keras 3 stores arithmetic (Multiply/Divide/Subtract) as Operations,
-        # absent from model.layers. Traverse the saved symbolic graph instead
-        # of replaying layers, which silently skips MobileNet preprocessing.
+        # Piège de Keras 3 : les opérations arithmétiques (Multiply/Divide/Subtract) ne sont
+        # pas dans model.layers. On parcourt donc le graphe du modèle au lieu de rejouer les
+        # couches, sinon le prétraitement de MobileNet est sauté sans aucune erreur.
         history = getattr(tensor, "_keras_history", None)
         if history is None:
             return None
@@ -65,9 +67,11 @@ def build_gradcam_model(model):
     return tf.keras.Model(model.inputs, [feature, model.outputs[0]])
 
 
-def compute_gradcam(image, model, class_index=None):
-    inputs = tf.convert_to_tensor(preprocess_image_for_model(image, model))
+def compute_gradcam(image, model, class_index=None, normalize=False):
+    inputs = tf.convert_to_tensor(preprocess_image_for_model(image, model, normalize))
     grad_model = build_gradcam_model(model)
+    # Grad-CAM, comme je l'ai compris : on regarde comment le score de la classe varie
+    # quand on modifie chaque carte de la dernière couche convolutive (les gradients).
     with tf.GradientTape() as tape:
         tape.watch(inputs)
         features, predictions = grad_model(inputs, training=False)
@@ -84,7 +88,9 @@ def compute_gradcam(image, model, class_index=None):
     gradients = tape.gradient(target, features)
     if gradients is None:
         raise RuntimeError("Grad-CAM graph is disconnected")
+    # Poids d'une carte = moyenne de ses gradients (son importance pour la classe).
     weights = tf.reduce_mean(gradients, axis=(1, 2), keepdims=True)
+    # Somme pondérée des cartes ; ReLU garde seulement les zones qui augmentent le score.
     heatmap = tf.nn.relu(tf.reduce_sum(features * weights, axis=-1))[0]
     heatmap = tf.math.divide_no_nan(heatmap, tf.reduce_max(heatmap)).numpy()
     if not np.isfinite(heatmap).all():
@@ -92,12 +98,33 @@ def compute_gradcam(image, model, class_index=None):
     return heatmap, predictions.numpy()[0]
 
 
-def generate_gradcam(image: Image.Image, model, class_index=None):
-    heatmap, _ = compute_gradcam(image, model, class_index)
-    heatmap_image = Image.fromarray(np.uint8(heatmap * 255)).resize(
-        image.size, Image.Resampling.BILINEAR
+def heatmap_on_original(heatmap, image_size, box=None):
+    """Replace la carte Grad-CAM sur l'image importée (largeur, hauteur).
+
+    Avec la normalisation, le modèle a vu un carré contenant un recadrage de l'image :
+    on enlève le padding, puis on remet la carte à l'endroit du recadrage.
+    """
+    width, height = image_size
+    if box is None:
+        resized = Image.fromarray(np.uint8(heatmap * 255)).resize(
+            (width, height), Image.Resampling.BILINEAR
+        )
+        return np.asarray(resized, dtype=np.float32) / 255
+    row, col, crop_h, crop_w, top, left = box
+    side = max(crop_h, crop_w)
+    canvas = Image.fromarray(np.uint8(heatmap * 255)).resize(
+        (side, side), Image.Resampling.BILINEAR
     )
-    h = np.asarray(heatmap_image, dtype=np.float32) / 255
+    crop = np.asarray(canvas, dtype=np.float32)[top : top + crop_h, left : left + crop_w] / 255
+    full = np.zeros((height, width), dtype=np.float32)
+    full[row : row + crop_h, col : col + crop_w] = crop
+    return full
+
+
+def generate_gradcam(image: Image.Image, model, class_index=None, normalize=False):
+    heatmap, _ = compute_gradcam(image, model, class_index, normalize)
+    box = normalize_mri_with_box(validate_image(image))[1] if normalize else None
+    h = heatmap_on_original(heatmap, image.size, box)
     color = np.stack([np.clip(2 * h, 0, 1), np.clip(2 * h - 1, 0, 1), np.zeros_like(h)], axis=-1)
     source = np.asarray(image.convert("RGB"), dtype=np.float32) / 255
     alpha = (0.52 * h)[..., None]

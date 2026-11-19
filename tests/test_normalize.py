@@ -26,3 +26,22 @@ def test_framing_and_contrast_no_longer_change_the_result():
 def test_blank_image_does_not_crash():
     out = normalize_mri(np.zeros((64, 64, 3), dtype=np.float32))
     assert out.shape == (64, 64, 3) and not out.any()
+
+
+def test_gradcam_heatmap_is_placed_back_on_the_original_crop():
+    from brain_tumor.inference import heatmap_on_original
+    from brain_tumor.preprocessing import normalize_mri_with_box
+
+    image = _head(200, 300)  # head occupies rows 40-140, cols 60-120
+    _, box = normalize_mri_with_box(image)
+    full = heatmap_on_original(np.ones((7, 7), dtype=np.float32), (300, 200), box)
+    assert full.shape == (200, 300)
+    assert full[40:140, 60:120].min() > 0.99
+    assert full[:40].max() == 0 and full[:, 120:].max() == 0
+
+
+def test_heatmap_without_box_covers_the_whole_image():
+    from brain_tumor.inference import heatmap_on_original
+
+    full = heatmap_on_original(np.ones((7, 7), dtype=np.float32), (30, 20))
+    assert full.shape == (20, 30) and full.min() > 0.99

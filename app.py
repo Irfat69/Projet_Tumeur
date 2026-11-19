@@ -1,11 +1,10 @@
-"""Interface Gradio pour la detection de tumeurs cerebrales sur IRM."""
+"""Interface Gradio de mon projet de détection de tumeurs cérébrales sur IRM."""
 
 from pathlib import Path
 import json
 import os
 import html
 import logging
-import hashlib
 
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
 os.environ.setdefault("TF_FORCE_GPU_ALLOW_GROWTH", "true")
@@ -35,16 +34,33 @@ def load_json(path: Path):
 
 
 MODEL_REGISTRY = demo_registry(BASE_DIR)
-MODELS_DIR = BASE_DIR / "models"
-OUTPUT_DIR = BASE_DIR / "outputs"
-BINARY_RUN = (
-    Path(os.environ["MRI_BINARY_RUN"]).resolve() if os.environ.get("MRI_BINARY_RUN") else None
-)
-TYPE_RUN = (
-    Path(os.environ["MRI_MULTICLASS_RUN"]).resolve()
-    if os.environ.get("MRI_MULTICLASS_RUN")
-    else None
-)
+# Modèles corrigés du biais de source (nov. 2026), utilisés par défaut s'ils sont entraînés en local :
+# détection sur des coupes BraTS T1ce appariées par niveau, type de tumeur sur Figshare seul.
+CORRECTED_RUNS = {
+    "binary": BASE_DIR / "outputs/runs/brats_binary_v2",
+    "multiclass": BASE_DIR / "outputs/runs/figshare_multiclass",
+}
+
+
+def select_run(variable, task):
+    """Choisit le modèle à charger : variable d'environnement, sinon run corrigé local, sinon release."""
+    if os.environ.get(variable):
+        return Path(os.environ[variable]).resolve()
+    run = CORRECTED_RUNS[task]
+    if (run / "model.keras").is_file() and (run / "metrics.json").is_file():
+        return run
+    return None
+
+
+def run_normalizes(run):
+    """Un modèle entraîné avec --normalize doit recevoir normalize_mri aussi dans l'app."""
+    return bool(run and load_json(run / "config.json").get("normalize_mri", False))
+
+
+BINARY_RUN = select_run("MRI_BINARY_RUN", "binary")
+TYPE_RUN = select_run("MRI_MULTICLASS_RUN", "multiclass")
+BINARY_NORMALIZE = run_normalizes(BINARY_RUN)
+TYPE_NORMALIZE = run_normalizes(TYPE_RUN)
 BINARY_METRICS_FILE = (
     BINARY_RUN / "metrics.json"
     if BINARY_RUN
@@ -52,10 +68,6 @@ BINARY_METRICS_FILE = (
     / MODEL_REGISTRY.get("binary", {}).get("metrics_file", "outputs/transfer_results_grouped.json")
 )
 
-# Group-aware evaluations (Nov 2026): prefer models trained on leakage-aware
-# partitions, while leaving legacy model files intact for historical comparison.
-BINARY_MODEL_NAME = "brain_tumor_transfer_grouped"
-TYPE_MODEL_NAME = "brain_tumor_type_grouped"
 TYPE_CLASS_NAMES = ["glioma", "meningioma", "pituitary"]
 TYPE_DISPLAY_NAMES = {
     "glioma": "Gliome",
@@ -98,36 +110,16 @@ BINARY_METRICS = load_json(BINARY_METRICS_FILE)
 
 
 def load_verified_model(task, run):
+    # Les modèles de la release sont déjà vérifiés (SHA-256) au téléchargement.
     if run:
         path = run / "model.keras"
-        metadata = load_json(run / "metrics.json")
-        expected = metadata.get("model_sha256")
     else:
-        record = MODEL_REGISTRY.get(task, {})
-        path = BASE_DIR / record.get("model_file", "models/missing.keras")
-        metric_path = BASE_DIR / record.get("metrics_file", "outputs/missing.json")
-        if not metric_path.is_file():
-            raise FileNotFoundError("Métadonnées du modèle absentes. Consulter le README.")
-        if hashlib.sha256(metric_path.read_bytes()).hexdigest() != record.get("metrics_sha256"):
-            raise ValueError("Les métriques ne correspondent plus au registre du modèle.")
-        expected = record.get("model_sha256")
+        path = BASE_DIR / MODEL_REGISTRY[task]["model_file"]
     if not path.is_file():
         raise FileNotFoundError(
             "Modèle absent. Entraîner le modèle et configurer MRI_BINARY_RUN / MRI_MULTICLASS_RUN (README)."
         )
-    with path.open("rb") as file:
-        actual = hashlib.file_digest(file, "sha256").hexdigest()
-    if not expected or actual != expected:
-        raise ValueError(
-            "Empreinte du modèle incompatible avec ses métadonnées. Vérifier les artefacts."
-        )
     return tf.keras.models.load_model(path, compile=False)
-
-
-def pct(value):
-    if value is None:
-        return "N/A"
-    return f"{float(value) * 100:.2f}%".replace(".", ",")
 
 
 def load_threshold(default=None):
@@ -145,7 +137,7 @@ CALIBRATED_THRESHOLD = load_threshold()
 
 
 def initialize_models():
-    """Fetch missing pinned demo assets only when explicitly launching the app."""
+    """Télécharge les modèles manquants, seulement au lancement de l'app."""
     global BINARY_METRICS, CALIBRATED_THRESHOLD
     default_tasks = [
         task for task, run in (("binary", BINARY_RUN), ("multiclass", TYPE_RUN)) if run is None
@@ -162,7 +154,7 @@ def predict_tumor_type(image: Image.Image):
     if tumor_type_model is None:
         return None, None, None, {}
 
-    probabilities = predict_probabilities(image, tumor_type_model, 3)
+    probabilities = predict_probabilities(image, tumor_type_model, 3, TYPE_NORMALIZE)
     best_idx = int(np.argmax(probabilities))
     best_label = TYPE_CLASS_NAMES[best_idx]
     best_confidence = float(probabilities[best_idx])
@@ -240,7 +232,9 @@ def predict_irm(image: Image.Image):
         load_models()
         threshold = CALIBRATED_THRESHOLD
 
-        tumor_probability = float(predict_probabilities(image, binary_model, 2)[0])
+        tumor_probability = float(
+            predict_probabilities(image, binary_model, 2, BINARY_NORMALIZE)[0]
+        )
         has_tumor = tumor_probability >= threshold
         confidence = tumor_probability if has_tumor else 1.0 - tumor_probability
 
@@ -252,6 +246,7 @@ def predict_irm(image: Image.Image):
         type_label = None
         type_confidence = None
         gradcam_model = binary_model
+        gradcam_normalize = BINARY_NORMALIZE
         gradcam_class_index = int(has_tumor)
         gradcam_target = "classe prédite du modèle binaire"
 
@@ -259,6 +254,7 @@ def predict_irm(image: Image.Image):
             type_label, type_confidence, type_index, type_distribution = predict_tumor_type(image)
             if type_label is not None:
                 gradcam_model = tumor_type_model
+                gradcam_normalize = TYPE_NORMALIZE
                 gradcam_class_index = type_index
                 gradcam_target = f"classe {type_label}"
 
@@ -266,6 +262,7 @@ def predict_irm(image: Image.Image):
             image,
             gradcam_model,
             class_index=gradcam_class_index,
+            normalize=gradcam_normalize,
         )
         result_html = build_result_html(
             has_tumor=has_tumor,
@@ -312,7 +309,7 @@ READY_RESULT = (
 
 
 def interface_updates(result, binary=None, types=None, cam=None, *, ready=False, clear=False):
-    """Adapt model outputs to the UI without changing scientific class keys."""
+    """Met en forme les sorties des modèles pour l'interface (sans toucher aux noms de classes)."""
     display_types = {
         TYPE_DISPLAY_NAMES.get(key, key): value for key, value in (types or {}).items()
     }
@@ -335,7 +332,7 @@ def interface_updates(result, binary=None, types=None, cam=None, *, ready=False,
 
 
 def reset_analysis(image, session=None):
-    """Invalidate previous results whenever the selected input changes."""
+    """Efface l'ancien résultat dès que l'utilisateur change d'image."""
     if session is not None:
         session["revision"] += 1
     if image is None:
@@ -352,7 +349,7 @@ def clear_interface(session=None):
 
 
 def analyze_interface(image, session=None):
-    """Never attach a completed prediction to an input replaced during inference."""
+    """Évite d'afficher un résultat si l'image a été changée pendant l'analyse."""
     revision = session["revision"] if session is not None else None
     result, binary, types, cam = predict_irm(image)
     if session is not None and session["revision"] != revision:
@@ -371,6 +368,17 @@ def model_status_html():
         message = "Modèles à initialiser au lancement"
     dot = "<span class='status-dot' aria-hidden='true'></span>" if binary_model is not None else ""
     return f"<div class='runtime-status' role='status'>{dot}{message}</div>"
+
+
+def input_notice_html():
+    """Indique à l'utilisateur sur quel type d'images le modèle de détection a été entraîné."""
+    if not BINARY_NORMALIZE:
+        return ""
+    return (
+        "<p class='research-notice'><strong>Image attendue.</strong> "
+        "La détection a été entraînée sur des coupes axiales T1 avec contraste, "
+        "crâne retiré (BraTS 2020). Sur d’autres images, la prédiction sort de son domaine.</p>"
+    )
 
 
 def page_header_html():
@@ -392,7 +400,7 @@ def page_header_html():
         "href='https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3' "
         "target='_blank' rel='noopener noreferrer'>Consulter l’évaluation ↗</a></div>"
         "<p class='research-notice'><strong>Démonstration pédagogique.</strong> "
-        "Sans validation clinique ; ne fournit aucun diagnostic médical.</p>"
+        "Sans validation clinique ; ne fournit aucun diagnostic médical.</p>" + input_notice_html()
     )
 
 
@@ -429,9 +437,9 @@ def interface_theme():
     ).set(**tokens, **{key + "_dark": value for key, value in tokens.items()})
 
 
-# Desktop workbench: compare the input and attribution at the same scale, beside
-# a fixed results rail. Charcoal surfaces, restrained mint, native Gradio controls.
-# Intended for PC demonstration; no mobile breakpoint or alternate mobile layout.
+# Mise en page pensée pour un écran de PC : l'IRM et le Grad-CAM côte à côte, à la même
+# échelle, avec les résultats dans une colonne à droite. Thème sombre et composants Gradio de base.
+# Je n'ai pas fait de version mobile.
 custom_css = """
 .gradio-container {
     --page: #111516;

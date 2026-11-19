@@ -12,7 +12,7 @@ def test_demo_uses_evaluated_threshold_and_conditional_labels(monkeypatch):
     monkeypatch.setattr(
         app,
         "predict_probabilities",
-        lambda image, model, classes: (
+        lambda image, model, classes, normalize=False: (
             np.array([0.8]) if classes == 2 else np.array([0.1, 0.7, 0.2])
         ),
     )
@@ -111,7 +111,7 @@ def test_nontumor_prediction_skips_type_classifier_and_type_chart(monkeypatch):
     monkeypatch.setattr(app, "BINARY_METRICS", {"decision_threshold": 0.22})
     image = Image.new("RGB", (32, 32))
 
-    def probabilities(value, model, classes):
+    def probabilities(value, model, classes, normalize=False):
         assert classes == 2, "Type classification must remain conditional"
         return np.array([0.05])
 
@@ -122,3 +122,28 @@ def test_nontumor_prediction_skips_type_classifier_and_type_chart(monkeypatch):
     assert types == {} and cam is image
     ui = app.interface_updates(result, binary, types, cam)
     assert ui[2] is None
+
+
+def test_select_run_prefers_environment_then_corrected_run(tmp_path, monkeypatch):
+    import app
+
+    corrected = tmp_path / "run"
+    corrected.mkdir()
+    monkeypatch.setitem(app.CORRECTED_RUNS, "binary", corrected)
+    monkeypatch.delenv("MRI_BINARY_RUN", raising=False)
+    assert app.select_run("MRI_BINARY_RUN", "binary") is None
+    (corrected / "model.keras").write_bytes(b"x")
+    (corrected / "metrics.json").write_text("{}")
+    assert app.select_run("MRI_BINARY_RUN", "binary") == corrected
+    monkeypatch.setenv("MRI_BINARY_RUN", str(tmp_path))
+    assert app.select_run("MRI_BINARY_RUN", "binary") == tmp_path.resolve()
+
+
+def test_run_normalizes_reads_training_config(tmp_path):
+    import json
+
+    import app
+
+    assert app.run_normalizes(None) is False
+    (tmp_path / "config.json").write_text(json.dumps({"normalize_mri": True}))
+    assert app.run_normalizes(tmp_path) is True

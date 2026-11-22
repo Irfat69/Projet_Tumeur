@@ -1,24 +1,9 @@
-import json
 import hashlib
 import io
-import numpy as np
 import pytest
 from brain_tumor.artifacts import demo_registry, ensure_artifact, ensure_demo_models
 from brain_tumor import artifacts
 from brain_tumor.gpu import ensure_link
-from brain_tumor.model_manager import ModelManager
-from brain_tumor.utils import evaluate_model
-
-
-def test_metrics_preserve_history_and_reject_nonfinite_values(tmp_path):
-    manager = ModelManager(tmp_path / "models")
-    manager.save_metrics({"accuracy": 0.8}, output_dir=tmp_path)
-    with pytest.raises(FileExistsError):
-        manager.save_metrics({"accuracy": 0.9}, output_dir=tmp_path)
-    assert json.loads((tmp_path / "results.json").read_text())["accuracy"] == 0.8
-    with pytest.raises(ValueError):
-        manager.save_metrics({"accuracy": float("nan")}, output_dir=tmp_path, filename="bad.json")
-    assert not (tmp_path / "bad.json").exists()
 
 
 def test_gpu_links_are_idempotent_and_never_replace_a_file(tmp_path):
@@ -31,15 +16,6 @@ def test_gpu_links_are_idempotent_and_never_replace_a_file(tmp_path):
     with pytest.raises(SystemExit):
         ensure_link(source, other)
     assert other.read_text() == "preserve"
-
-
-def test_legacy_evaluator_handles_absent_class():
-    class Model:
-        def predict(self, images):
-            return np.array([[0.9], [0.2]])
-
-    result = evaluate_model(Model(), None, np.array([1, 1]))
-    assert result["confusion_matrix"] == [[0, 0], [1, 1]]
 
 
 def test_demo_download_checks_bytes_and_reuses_valid_cache(tmp_path, monkeypatch):

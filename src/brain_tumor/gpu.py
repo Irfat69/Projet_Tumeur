@@ -1,4 +1,4 @@
-"""Expose les bibliotheques NVIDIA de pip a TensorFlow dans le venv Linux/WSL2."""
+"""Rend les bibliothèques NVIDIA installées avec pip visibles par TensorFlow (Linux/WSL2)."""
 
 import importlib.util
 import os
@@ -32,8 +32,8 @@ def main():
     for library in libraries:
         created += ensure_link(library, tensorflow_dir / library.name)
 
-    # Le RUNPATH de la roue TensorFlow 2.21 cherche cuda_runtime/lib mais omet
-    # cusolver/lib. Garder cuSOLVER dans un chemin deja connu du chargeur.
+    # Problème rencontré : TensorFlow 2.21 cherche bien cuda_runtime/lib mais pas
+    # cusolver/lib. Solution : mettre cuSOLVER dans un dossier qu'il connaît déjà.
     for library in sorted((nvidia_dir / "cusolver" / "lib").glob("libcusolver.so*")):
         created += ensure_link(library, nvidia_dir / "cuda_runtime" / "lib" / library.name)
 

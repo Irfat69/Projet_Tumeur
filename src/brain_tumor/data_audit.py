@@ -1,7 +1,8 @@
-"""Audit cached sources, provenance and historical splits without training.
+"""Audit des données : sources, doublons et anciens splits, sans entraîner de modèle.
 
-Run: python -m brain_tumor.data_audit --download. Records stay in ignored outputs/.
-Similarity edges constrain allocation; they never assert patient identity.
+Lancement : python -m brain_tumor.data_audit --download (les résultats vont dans outputs/).
+Deux images reliées ici doivent rester dans le même split, mais ça ne prouve
+pas que c'est le même patient.
 """
 
 from collections import Counter, defaultdict
@@ -21,7 +22,7 @@ from brain_tumor.safe_split import UnionFind, _signature, _read_mri
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "outputs/audit_data"
-# Five disjoint bands guarantee a candidate for every <=4-bit hash mismatch.
+# Avec 5 bandes disjointes, deux hashs qui diffèrent d'au plus 4 bits partagent forcément une bande.
 HASH_BANDS = [(0, 13), (13, 13), (26, 13), (39, 13), (52, 12)]
 
 
@@ -150,10 +151,10 @@ def connect_similar(hashes, vectors, uf, min_correlation):
 
 
 def connect_figshare_orientations(records, hashes, vectors, uf):
-    """Check seven alternative D4 orientations of Figshare against JPEG aliases.
+    """Cherche les images Figshare tournées ou retournées dans les datasets JPEG.
 
-    MATLAB/HDF5 array ordering and JPEG exports may transpose or rotate a scan.
-    A match constrains allocation; it does not equate unrelated patient IDs.
+    Les fichiers .mat et les JPEG exportés n'ont pas toujours la même orientation.
+    Une correspondance oblige à garder les images ensemble dans le même split.
     """
     bands, edges = defaultdict(list), []
     for i, value in enumerate(hashes):
@@ -201,7 +202,7 @@ def run():
                 seen[key] = i
     print("Grouping full-frame perceptual copies", flush=True)
     exact_edges = connect_similar(a["phash"], a["vector"], uf, 0.98)
-    # A stricter crop-normalized rule is an additional conservative constraint.
+    # Règle supplémentaire, plus stricte, sur les images recadrées (pour être prudent).
     print("Grouping crop-normalized copies", flush=True)
     crop_edges = connect_similar(a["crop_hash"], a["crop"], uf, 0.995)
     print("Checking Figshare export orientations", flush=True)

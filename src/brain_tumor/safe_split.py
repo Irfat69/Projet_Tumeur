@@ -1,12 +1,11 @@
-"""Leakage-aware, reproducible MRI dataset splits.
+"""Découpage train/validation/test sans fuite de données.
 
-Images, not file paths, are the unit of comparison. When available, explicit
-patient IDs take precedence; perceptual matching additionally groups scans
-that are near-identical across Kaggle datasets and file formats.
+On compare les images elles-mêmes, pas les noms de fichiers. Quand on a
+l'identifiant patient (Figshare), il est prioritaire ; sinon on regroupe les
+images presque identiques qu'on retrouve dans plusieurs datasets Kaggle.
 
-This is *not* proof of patient independence for sources without patient IDs.
-The similarity rule is deliberately conservative and its thresholds must not
-be tuned using downstream test performance.
+Attention : sans identifiant patient, ça ne garantit pas que les patients sont
+différents. Les seuils de similarité ont été fixés sans regarder le test.
 """
 
 from collections import Counter, defaultdict
@@ -20,7 +19,7 @@ from scipy.fftpack import dct
 from sklearn.model_selection import StratifiedGroupKFold
 
 
-# Thresholds fixed without using any model's test accuracy.
+# Seuils fixés avant tout entraînement, sans regarder les scores de test.
 PHASH_MAX_DISTANCE = 4
 MIN_GRAY_CORRELATION = 0.98
 SEED = 42
@@ -48,7 +47,7 @@ class UnionFind:
 
 
 def _read_mri(path):
-    """Match the preprocessing of the two training scripts before resizing."""
+    """Lit l'image comme dans les scripts d'entraînement, avant le redimensionnement."""
     path = Path(path)
     if path.suffix.lower() == ".mat":
         import h5py
@@ -74,7 +73,7 @@ def _read_mri(path):
 
 def _signature(path):
     image, patient_id = _read_mri(path)
-    # Detect identical pixels even if JPG/PNG containers have different bytes.
+    # Repère les images identiques même si le fichier (JPG/PNG) est différent.
     model_input = np.asarray(image.resize((224, 224), Image.Resampling.BILINEAR))
     pixel_digest = hashlib.sha256(model_input.tobytes()).hexdigest()
 
@@ -95,7 +94,7 @@ def _signature(path):
 
 
 def _group_near_duplicates(paths):
-    """Connect exact/near-exact images and explicit Figshare patient IDs."""
+    """Regroupe les images identiques ou presque, et les images d'un même patient Figshare."""
     uf = UnionFind(len(paths))
     pixel_seen = {}
     patient_seen = {}
@@ -120,8 +119,8 @@ def _group_near_duplicates(paths):
             else:
                 patient_seen[patient_id] = idx
 
-        # Eight eight-bit hash bands: for <=4 changed bits, at least one band
-        # must match. Check the full hash and the pixels before grouping.
+        # Hash découpé en 8 bandes de 8 bits : si au plus 4 bits changent, au moins une
+        # bande est identique. On vérifie ensuite le hash complet et les pixels.
         possible = set()
         for band in range(8):
             possible.update(bands[(band, (phash >> (band * 8)) & 255)])
@@ -156,11 +155,10 @@ def _group_near_duplicates(paths):
 def grouped_train_val_test(
     paths, labels, *, task_name, output_dir, seed=SEED, precomputed_groups=None
 ):
-    """Return disjoint group-aware train/validation/test arrays (about 60/20/20).
+    """Renvoie les splits train/validation/test (~60/20/20) sans groupe partagé.
 
-    All similarity detection occurs before partitioning. Importantly, this
-    function does not rebalance the whole dataset: sampling / class weighting
-    must be performed exclusively on its training result.
+    Les doublons sont détectés avant le découpage. On ne rééquilibre pas les
+    classes ici : ça doit se faire uniquement sur le train.
     """
     if len(paths) != len(labels) or len(paths) < 15:
         raise ValueError("Expected matching paths/labels with >=15 observations")
@@ -188,8 +186,8 @@ def grouped_train_val_test(
             "group_origin": "global raw-source audit before deduplication; includes patient and crop constraints",
         }
 
-    # Different labels inside a single visual/patient group are ambiguous.
-    # Do not silently use them for either training or evaluation.
+    # Si un même groupe (même patient ou même image) a deux labels différents,
+    # on ne sait pas lequel croire : on l'exclut de l'entraînement et du test.
     by_group = defaultdict(set)
     for group, label in zip(groups, labels):
         by_group[int(group)].add(int(label))
@@ -214,7 +212,7 @@ def grouped_train_val_test(
     if any(len(set(groups[labels == label].tolist())) < 5 for label in np.unique(labels)):
         raise ValueError("Need at least five independent allocation groups per class")
 
-    # First reserve 20% as an untouched test set, then ~20% as validation.
+    # On met d'abord 20 % de côté pour le test, puis ~20 % pour la validation.
     splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=seed)
     train_val, test = next(splitter.split(paths, labels, groups))
     validation_splitter = StratifiedGroupKFold(n_splits=4, shuffle=True, random_state=seed + 1)

@@ -1,4 +1,4 @@
-"""Pinned public dataset inventory. Raw files and patient identifiers stay local."""
+"""Liste des datasets publics utilisés (versions fixées). Les données restent en local."""
 
 from pathlib import Path
 import hashlib
@@ -36,7 +36,7 @@ def figshare_patient(path):
     pid = "".join(chr(int(c)) for c in values if int(c)).strip()
     if not pid:
         raise ValueError(f"Empty Figshare patient identifier: {path}")
-    # A stable anonymous key is enough to enforce grouping.
+    # Pas besoin du vrai identifiant : un hash stable suffit pour regrouper les images d'un patient.
     return "figshare:" + hashlib.sha256(pid.encode()).hexdigest()
 
 

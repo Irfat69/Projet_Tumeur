@@ -1,7 +1,7 @@
-"""Pinned demo artifacts, cached locally and verified before loading.
+"""Téléchargement et vérification des modèles de la démo.
 
-Importing this module never downloads anything. The release contains the
-unchanged v3 weights and metrics, selected using internal validation only.
+Rien n'est téléchargé à l'import. La release contient les modèles v3
+(avant la correction du biais) et leurs métriques.
 """
 
 import hashlib
@@ -29,7 +29,7 @@ def sha256(path):
 
 
 def demo_registry(root):
-    """Reuse complete local audit runs, otherwise use the release cache."""
+    """Utilise les runs v3 locaux s'ils existent, sinon les fichiers de la release."""
     root = Path(root)
     registry = {}
     for task, hashes in ARTIFACTS.items():
@@ -50,7 +50,7 @@ def demo_registry(root):
 
 
 def ensure_artifact(url, destination, expected_sha256):
-    """Download to a temporary file; publish it only after a valid SHA-256."""
+    """Télécharge dans un fichier temporaire et ne le garde que si le SHA-256 est bon."""
     destination = Path(destination)
     if destination.exists():
         if sha256(destination) != expected_sha256:

@@ -1,4 +1,4 @@
-"""Small deterministic regression tests for MRI split leakage prevention."""
+"""Petits tests pour vérifier qu'il n'y a pas de fuite entre les splits."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -26,8 +26,8 @@ class SplitTests(unittest.TestCase):
                 paths.append(str(p))
                 labels.append(i % 2)
 
-                # The same pixels saved to a different *file* must never
-                # cross from train to validation or test.
+                # Une même image enregistrée dans un autre fichier ne doit jamais
+                # se retrouver à la fois dans le train et dans la validation ou le test.
                 if i in (3, 21, 44, 67):
                     copy = root / f"scan_{i}_copy.bmp"
                     Image.fromarray(pixels).save(copy)
@@ -59,8 +59,8 @@ class SplitTests(unittest.TestCase):
             for patient in range(60):
                 for scan in range(2):
                     path = root / f"patient_{patient}_slice_{scan}.mat"
-                    # Different images from the same patient do not need to
-                    # look alike to share a partition.
+                    # Deux images différentes d'un même patient n'ont pas besoin de se
+                    # ressembler pour devoir rester dans le même split.
                     pixels = rng.integers(0, 256, (48, 48)).astype(np.float32)
                     with h5py.File(path, "w") as file:
                         group = file.create_group("cjdata")

@@ -1,5 +1,5 @@
-"""Brain MRI classification, preprocessing and evaluation.
+"""Mon package pour le projet : prétraitement, entraînement et évaluation des IRM.
 
-Environment dependencies are pinned in requirements.txt and requirements/.
-Importing the package does not load TensorFlow or download datasets.
+Les versions des dépendances sont dans requirements.txt et requirements/.
+Importer le package ne charge pas TensorFlow et ne télécharge rien.
 """

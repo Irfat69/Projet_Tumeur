@@ -129,7 +129,7 @@ Le modèle BraTS a une spécificité de 85,7 % et une sensibilité de 60,0 %. So
 - Les scores ne sont pas calibrés, et Grad-CAM n'est pas une vraie localisation de la tumeur.
 - Les datasets Kaggle se recoupent entre eux : ce ne sont pas quatre cohortes indépendantes.
 
-[Modèles corrigés (release v4)](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v4) · [Anciens modèles v3, fiche modèle et audit](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3)
+[Modèles corrigés (release v4)](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v4)
 
 <details>
 <summary><strong>Entraînement et développement</strong></summary>

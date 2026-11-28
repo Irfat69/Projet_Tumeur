@@ -52,15 +52,17 @@ def select_run(variable, task):
     return None
 
 
-def run_normalizes(run):
+def run_normalizes(run, task="binary"):
     """Un modèle entraîné avec --normalize doit recevoir normalize_mri aussi dans l'app."""
-    return bool(run and load_json(run / "config.json").get("normalize_mri", False))
+    if run is None:
+        return MODEL_REGISTRY[task]["normalize"]
+    return bool(load_json(run / "config.json").get("normalize_mri", False))
 
 
 BINARY_RUN = select_run("MRI_BINARY_RUN", "binary")
 TYPE_RUN = select_run("MRI_MULTICLASS_RUN", "multiclass")
 BINARY_NORMALIZE = run_normalizes(BINARY_RUN)
-TYPE_NORMALIZE = run_normalizes(TYPE_RUN)
+TYPE_NORMALIZE = run_normalizes(TYPE_RUN, "multiclass")
 BINARY_METRICS_FILE = (
     BINARY_RUN / "metrics.json"
     if BINARY_RUN
@@ -397,7 +399,7 @@ def page_header_html():
         "<div class='page-intro'><div><h1>Détection de tumeurs cérébrales</h1>"
         "<p>Importez une IRM pour consulter la prédiction du modèle et son attribution Grad-CAM.</p></div>"
         "<a class='evaluation-link' "
-        "href='https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3' "
+        "href='https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v4' "
         "target='_blank' rel='noopener noreferrer'>Consulter l’évaluation ↗</a></div>"
         "<p class='research-notice'><strong>Démonstration pédagogique.</strong> "
         "Sans validation clinique ; ne fournit aucun diagnostic médical.</p>" + input_notice_html()
@@ -639,7 +641,7 @@ with gr.Blocks(title="Brain MRI — Démonstration de classification") as demo:
             "Un score élevé ne garantit ni une prédiction correcte ni une probabilité clinique fiable. "
             "L’application ne vérifie pas qu’un fichier représente une IRM et ne rejette pas toutes les images hors distribution. "
             "Grad-CAM reste une attribution exploratoire. **Cette démonstration ne fournit aucun diagnostic médical.**\n\n"
-            "[Modèles et évaluation scientifique](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3)."
+            "[Modèles et évaluation scientifique](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v4)."
         )
     analysis_session = gr.State({"revision": 0})
     ui_outputs = [

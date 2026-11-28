@@ -144,6 +144,7 @@ def test_run_normalizes_reads_training_config(tmp_path):
 
     import app
 
-    assert app.run_normalizes(None) is False
+    assert app.run_normalizes(None) is True  # modèle BraTS de la release
+    assert app.run_normalizes(None, "multiclass") is False
     (tmp_path / "config.json").write_text(json.dumps({"normalize_mri": True}))
     assert app.run_normalizes(tmp_path) is True

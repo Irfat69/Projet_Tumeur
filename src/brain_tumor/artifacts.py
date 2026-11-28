@@ -1,7 +1,7 @@
 """Téléchargement et vérification des modèles de la démo.
 
-Rien n'est téléchargé à l'import. La release contient les modèles v3
-(avant la correction du biais) et leurs métriques.
+Rien n'est téléchargé à l'import. La release v4 contient les modèles corrigés
+du biais de source (détection BraTS, type de tumeur Figshare) et leurs métriques.
 """
 
 import hashlib
@@ -10,15 +10,18 @@ import tempfile
 import urllib.error
 import urllib.request
 
-RELEASE_URL = "https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v3"
+RELEASE_URL = "https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v4"
 ARTIFACTS = {
     "binary": {
-        "model_sha256": "90c10e0a7ecd45fc18536ea7638640f2ea17a644ef9fcc96289ef721c8673dee",
-        "metrics_sha256": "4216f83445d8c4f2a7c0cb24929de43fe2c91dd370c7918aef273936461138e0",
+        "model_sha256": "a6d7eba24019891251fab86c6e5ac7050681fe64cfce7be7a187f9e1bc08c36f",
+        "metrics_sha256": "1661ba536d6b33b02d3c115b897ecacf123ae871200a40c9cd7909939c6d1811",
+        # Le modèle BraTS a été entraîné avec --normalize : l'app doit faire pareil.
+        "normalize": True,
     },
     "multiclass": {
-        "model_sha256": "80240035c826c5e2e39183835c2dc627f97cfd5b0e72a1839e724f8bbb193ad2",
-        "metrics_sha256": "10e128ea10a914c9c26ec2150672786daa9b5a3286ec0e5a38292e2029962b87",
+        "model_sha256": "c0f8d99ca9f63719275dea1c8e949b0c05fac08eb60119792cd423d7fc9d06a6",
+        "metrics_sha256": "4a013972ba8cc93c197b6f2ceb802f007b4a0a068462136b0e982551e3f6867b",
+        "normalize": False,
     },
 }
 
@@ -29,16 +32,11 @@ def sha256(path):
 
 
 def demo_registry(root):
-    """Utilise les runs v3 locaux s'ils existent, sinon les fichiers de la release."""
-    root = Path(root)
+    """Chemins locaux et adresses de téléchargement des modèles de la release."""
     registry = {}
     for task, hashes in ARTIFACTS.items():
-        run = Path(f"outputs/runs/audit_v3_{task}")
-        if (root / run / "model.keras").is_file() and (root / run / "metrics.json").is_file():
-            model, metrics = run / "model.keras", run / "metrics.json"
-        else:
-            model = Path(f"models/gradio-demo-v3/{task}.keras")
-            metrics = Path(f"models/gradio-demo-v3/{task}_metrics.json")
+        model = Path(f"models/gradio-demo-v4/{task}.keras")
+        metrics = Path(f"models/gradio-demo-v4/{task}_metrics.json")
         registry[task] = {
             **hashes,
             "model_file": model.as_posix(),

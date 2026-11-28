@@ -43,8 +43,9 @@ python app.py
 
 Puis ouvrir l'adresse affichée dans le terminal (en général **http://127.0.0.1:7860**), importer une image et cliquer sur **Analyser l'image**. L'interface est pensée pour un écran de PC (au moins 1280 px de large).
 
-- **Si les modèles corrigés ont été entraînés en local** (`outputs/runs/brats_binary_v2` et `outputs/runs/figshare_multiclass`), l'app les utilise automatiquement. Le modèle de détection attend alors une **coupe axiale T1 avec produit de contraste, crâne retiré** (comme dans BraTS 2020), et la page le précise.
-- **Sinon**, au premier lancement, l'app télécharge environ 42 Mo de modèles (ma version v3) depuis la release du dépôt et vérifie leur empreinte SHA-256. Pas besoin de GPU ni de dataset dans ce cas, mais **ces modèles v3 ont le biais expliqué plus bas**.
+Au premier lancement, l'app télécharge environ 42 Mo de modèles (les modèles corrigés, release `gradio-demo-v4`) et vérifie leur empreinte SHA-256. Pas besoin de GPU ni de dataset. Si tu as réentraîné les modèles en local (`outputs/runs/brats_binary_v2` et `outputs/runs/figshare_multiclass`), l'app les utilise à la place.
+
+Le modèle de détection attend une **coupe axiale T1 avec produit de contraste, crâne retiré** (comme dans BraTS 2020) ; la page le précise.
 
 <details>
 <summary><strong>Installation (Python 3.12)</strong></summary>
@@ -64,14 +65,14 @@ Les commandes sont pour Linux/WSL. Sous Windows, on active l'environnement avec 
 
 ## Aperçu
 
-![Analyse d'une IRM avec Grad-CAM dans l'interface](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v3/gradio_demo_desktop.png)
+![Analyse d'une IRM avec Grad-CAM dans l'interface](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v4/gradio_demo_desktop.png)
 
-Sur cette capture (modèles v3), l'image est annotée **méningiome** mais le modèle prédit **gliome**. Je l'ai gardée volontairement : je ne voulais pas choisir un exemple où le modèle a raison. L'image vient du [dataset Figshare de Jun Cheng](https://doi.org/10.6084/m9.figshare.1512427), récupéré via un miroir Kaggle. La capture est sous licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+L'image est une coupe du jeu de test BraTS 2020 : la première (dans l'ordre des fichiers) avec une tumeur de plus de 3 000 voxels, choisie sans regarder la prédiction. La tumeur est bien détectée (99,9 %), mais le type prédit est **méningiome** alors que BraTS ne contient que des **gliomes** : c'est la limite du modèle 3 classes, entraîné sur Figshare (images avec crâne), quand on lui donne une image BraTS. Données BraTS 2020 : Menze et al., *IEEE TMI* 2015 ; Bakas et al., *Scientific Data* 2017.
 
 <details>
 <summary><strong>Voir l'écran d'import</strong></summary>
 
-![Interface avant l'import d'une image](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v3/gradio_demo_upload.png)
+![Interface avant l'import d'une image](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v4/gradio_demo_upload.png)
 
 </details>
 
@@ -128,7 +129,7 @@ Le modèle BraTS a une spécificité de 85,7 % et une sensibilité de 60,0 %. So
 - Les scores ne sont pas calibrés, et Grad-CAM n'est pas une vraie localisation de la tumeur.
 - Les datasets Kaggle se recoupent entre eux : ce ne sont pas quatre cohortes indépendantes.
 
-[Modèles v3, fiche modèle et audit téléchargeable](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3)
+[Modèles corrigés (release v4)](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v4) · [Anciens modèles v3, fiche modèle et audit](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3)
 
 <details>
 <summary><strong>Entraînement et développement</strong></summary>

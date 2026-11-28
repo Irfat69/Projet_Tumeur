@@ -1,23 +1,53 @@
-# Brain Tumor Detection & Classification with Deep Learning
+<div align="center">
 
-An educational Gradio demo for brain MRI classification with **MobileNetV2** and **Grad-CAM**.
+# 🧠 Détection et classification de tumeurs cérébrales sur IRM
 
-## Launch the app
+**Projet personnel d'étudiant, réalisé seul sur mon temps libre**
 
-After the first installation below, run:
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![TensorFlow](https://img.shields.io/badge/TensorFlow-2.21-FF6F00?logo=tensorflow&logoColor=white)
+![Gradio](https://img.shields.io/badge/Gradio-interface-F97316)
+![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
+
+[Fiche projet](#fiche-projet) · [Lancer l'app](#lancer-lapplication) · [Démarche et résultats](#démarche-et-résultats) · [Limites](#5-limites)
+
+</div>
+
+## Fiche projet
+
+| | |
+|---|---|
+| 🎯 **Objectif** | Détecter une tumeur sur une coupe d'IRM, puis en prédire le type (gliome, méningiome, hypophysaire) |
+| 🗂️ **Données** | Datasets Kaggle (SARTAJ, Nickparvar, Praneet), Figshare (Jun Cheng), BraTS 2020 |
+| 🧩 **Modèle** | Transfer learning avec MobileNetV2 (ImageNet) + Grad-CAM pour l'explicabilité |
+| 🖥️ **Démo** | Interface Gradio : import d'une IRM, prédiction et carte Grad-CAM |
+| 🔍 **Point clé** | Mon premier 97 % venait surtout d'un biais de source ; je l'ai mesuré puis corrigé |
+| 📊 **Résultats corrigés** | Détection : **AUC 0,78** (BraTS) · Type de tumeur : **86,6 %** balanced accuracy (Figshare) |
+| 🛠️ **Outils** | Python, TensorFlow/Keras, scikit-learn, NumPy, Gradio, pytest |
+
+## Présentation
+
+L'objectif de départ était simple : à partir d'une coupe d'IRM cérébrale, prédire s'il y a une tumeur, puis de quel type il s'agit (gliome, méningiome ou tumeur hypophysaire). J'ai utilisé du transfer learning avec **MobileNetV2** et j'ai ajouté **Grad-CAM** pour voir quelles zones de l'image influencent la prédiction. Le tout est présenté dans une petite interface **Gradio**.
+
+Au fil du projet, la partie la plus intéressante n'a pas été d'obtenir un bon score, mais de comprendre **pourquoi mon premier score (97 %) était trop beau pour être vrai** et de corriger le problème. C'est ce que je raconte plus bas.
+
+> ⚠️ C'est un projet d'apprentissage personnel. Les modèles n'ont aucune validation clinique et ne doivent pas servir à un diagnostic.
+
+## Lancer l'application
+
+Après l'installation (voir plus bas) :
 
 ```bash
 python app.py
 ```
 
-Open the local URL printed in the terminal, normally **http://127.0.0.1:7860**. Upload an anonymized image and click **Analyser l’image**.
+Puis ouvrir l'adresse affichée dans le terminal (en général **http://127.0.0.1:7860**), importer une image et cliquer sur **Analyser l'image**. L'interface est pensée pour un écran de PC (au moins 1280 px de large).
 
-The interface is designed for a **PC browser**, with the MRI and Grad-CAM shown side by side. A window width of at least 1280 pixels is recommended.
-
-The first launch downloads about **42 MB** of pretrained models from this repository’s release and verifies their SHA-256 hashes. Later launches reuse the local files. **No training, dataset download or GPU is required to try the demo.** An internet connection is needed for the first model download.
+- **Si les modèles corrigés ont été entraînés en local** (`outputs/runs/brats_binary_v2` et `outputs/runs/figshare_multiclass`), l'app les utilise automatiquement. Le modèle de détection attend alors une **coupe axiale T1 avec produit de contraste, crâne retiré** (comme dans BraTS 2020), et la page le précise.
+- **Sinon**, au premier lancement, l'app télécharge environ 42 Mo de modèles (ma version v3) depuis la release du dépôt et vérifie leur empreinte SHA-256. Pas besoin de GPU ni de dataset dans ce cas, mais **ces modèles v3 ont le biais expliqué plus bas**.
 
 <details>
-<summary><strong>First installation — Python 3.12</strong></summary>
+<summary><strong>Installation (Python 3.12)</strong></summary>
 
 ```bash
 git clone https://github.com/Irfat69/Projet_Tumeur.git
@@ -28,35 +58,82 @@ python -m pip install -r requirements.txt
 python -m pip install -e .
 ```
 
-Linux/WSL commands are shown. On Windows, activate the environment with `venv\Scripts\activate`.
+Les commandes sont pour Linux/WSL. Sous Windows, on active l'environnement avec `venv\Scripts\activate`.
 
 </details>
 
-## Application preview
+## Aperçu
 
-![Desktop MRI analysis with Grad-CAM and model prediction](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v3/gradio_demo_desktop.png)
+![Analyse d'une IRM avec Grad-CAM dans l'interface](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v3/gradio_demo_desktop.png)
 
-This authentic example is annotated **meningioma** and predicted **glioma**; it was selected without searching for a successful prediction. The image derives from Jun Cheng’s [Figshare dataset](https://doi.org/10.6084/m9.figshare.1512427), retrieved through the pinned Kaggle mirror. The screenshot is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Sur cette capture (modèles v3), l'image est annotée **méningiome** mais le modèle prédit **gliome**. Je l'ai gardée volontairement : je ne voulais pas choisir un exemple où le modèle a raison. L'image vient du [dataset Figshare de Jun Cheng](https://doi.org/10.6084/m9.figshare.1512427), récupéré via un miroir Kaggle. La capture est sous licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 <details>
-<summary><strong>View the image upload interface</strong></summary>
+<summary><strong>Voir l'écran d'import</strong></summary>
 
-![Desktop interface before uploading an MRI image](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v3/gradio_demo_upload.png)
+![Interface avant l'import d'une image](https://github.com/Irfat69/Projet_Tumeur/releases/download/gradio-demo-v3/gradio_demo_upload.png)
 
 </details>
 
-## Scope and scientific limits
+## Démarche et résultats
 
-The app predicts tumor/no tumor and, conditionally, glioma/meningioma/pituitary. **It is a research demonstration, not a diagnostic tool.** Scores are uncalibrated, Grad-CAM is not a validated tumor localization, and arbitrary non-MRI inputs are not reliably rejected.
+### 1. Premier modèle : 97 % d'accuracy… mais trop beau
 
-The corrected models obtained **97.26% binary accuracy** and **83.25% three-class accuracy** on exploratory internal tests. On a differently prepared, positive-only BraTS cohort of 336 subjects, binary recall fell to **48.81%** and glioma-class recall to **2.98%**. Unknown JPEG subject identities and earlier test reuse also limit interpretation. These are not clinically validated performances.
+Ma première version (v3) utilisait plusieurs datasets Kaggle (SARTAJ, Nickparvar, Praneet) et Figshare. J'avais déjà fait attention aux fuites de données : les doublons et quasi-doublons entre datasets sont regroupés avant le découpage train/validation/test, et le test n'est utilisé qu'une fois. J'obtenais **97,3 % d'accuracy** en détection et **83,2 %** pour le type de tumeur.
 
-[Pretrained models, model card and downloadable scientific audit](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3).
+Mais en testant sur des IRM d'une autre source (336 gliomes de BraTS 2020), la détection ne reconnaissait plus que **48,8 %** des tumeurs. Il y avait donc un problème.
+
+### 2. Le problème : le modèle reconnaissait la source, pas la tumeur
+
+En regardant les données de plus près, j'ai vu que dans **chaque** dataset Kaggle, les images avec tumeur et les images saines ne viennent pas des mêmes collections :
+
+- les tumeurs sont presque toutes des coupes 512×512 en T1 avec contraste (issues de Figshare) ;
+- les images saines viennent d'autres collections trouvées sur le web, avec des tailles et des séquences IRM variées.
+
+Sur le test v3, 1 116 tumeurs sur 1 186 sont en 512×512, contre seulement 2 images saines sur 346. La règle *« si l'image fait 512×512, c'est une tumeur »* donne à elle seule **95,3 %**, et une régression logistique sur 6 statistiques simples (taille, luminosité, bords…) donne **94,9 %**. Mon réseau n'apportait donc qu'environ 2 points par rapport à un raccourci.
+
+J'ai d'abord essayé de **normaliser les images** (recadrage sur la tête, normalisation du contraste). Ça aide un peu, mais pas assez : 4 statistiques simples devinent encore la classe dans 76 % des cas (en balanced accuracy), et le rappel sur BraTS passe seulement de 48,8 % à 53,0 %. La normalisation ne peut pas effacer une différence de séquence IRM.
+
+### 3. La correction
+
+L'idée : il faut que les deux classes viennent **de la même source**, pour que la source ne permette plus de deviner la classe.
+
+- **Détection (binaire)** : j'ai construit un nouveau jeu à partir de **BraTS 2020** (séquence T1ce). Les patients sont répartis en train/validation/test (60/20/20) avant d'extraire les coupes. Les coupes « tumeur » ont au moins 300 voxels de tumeur, les coupes « saines » sont à au moins 5 coupes de la tumeur.
+  - **Erreur que j'ai faite au début** : je prenais les coupes saines et tumorales chez le même patient. En regardant les images, je me suis rendu compte que les coupes saines étaient toujours en haut du crâne et les tumorales souvent au niveau du cervelet. Le modèle aurait appris l'anatomie au lieu de la tumeur, et ma baseline statistique ne l'avait pas détecté. Leçon : **toujours regarder les images**.
+  - **Version finale** : dans chaque tranche de hauteur du cerveau, je prends autant de coupes saines que tumorales, chez des patients différents. Sur ce jeu, 7 statistiques simples ne font plus que **53 %** (le hasard est à 50 %).
+- **Type de tumeur (3 classes)** : entraînement sur **Figshare seul** (une seule source, une seule séquence), avec un découpage par patient grâce aux 233 identifiants fournis.
+- Les seuils sont choisis sur la validation (indice de Youden pour BraTS). Entre deux versions du modèle BraTS, j'ai choisi sur l'AUC de validation (0,832 contre 0,786), et je n'ai regardé le test qu'une seule fois, à la fin.
+
+### 4. Résultats
+
+| Modèle | Jeu de test | Résultat | Baseline simple | Gliomes BraTS externes |
+|---|---|---|---|---|
+| v3 binaire (Kaggle, sources mélangées) | 1 532 images | 97,3 %, AUC 0,995 | 94,9 % | rappel 48,8 % |
+| Binaire normalisé (Kaggle) | 1 532 images | 97,7 % | 76 % (balanced, 4 stats) | rappel 53,0 % |
+| **Binaire BraTS v2** | 1 230 coupes, 74 patients | **72,9 %, AUC 0,782** [0,727 – 0,828] | 53,4 % | *(même cohorte, pas externe)* |
+| v3 trois classes | 1 785 images | 83,2 % | 71,2 % | rappel gliome 3,0 % |
+| **Figshare trois classes** | 613 images, 46 patients | **87,4 %, 86,6 % balanced** [79,4 – 93,1] | 70,1 % (balanced) | rappel gliome 31,5 % |
+
+Les crochets sont des intervalles de confiance à 95 % obtenus par bootstrap sur les patients.
+
+Le modèle BraTS a une spécificité de 85,7 % et une sensibilité de 60,0 %. Son AUC augmente avec la taille de la tumeur : 0,69 pour les petites (300 à 1 000 voxels), 0,83 pour les moyennes et 0,95 pour les grandes. C'est plutôt rassurant : il réagit bien à la lésion elle-même.
+
+**Ce que j'en retiens** : les scores corrigés sont plus bas, mais ils mesurent vraiment la détection de tumeurs, et plus la reconnaissance du dataset d'origine. Un 97 % ne veut rien dire tant qu'on ne l'a pas comparé à une baseline simple.
+
+### 5. Limites
+
+- Les coupes « saines » de BraTS viennent de patients atteints de gliome, pas de personnes en bonne santé.
+- BraTS ne contient que des gliomes, et les images sont sans crâne : une IRM importée avec le crâne sort du domaine du modèle de détection.
+- Le modèle 3 classes généralise encore mal sur BraTS (31,5 % de rappel gliome).
+- Les scores ne sont pas calibrés, et Grad-CAM n'est pas une vraie localisation de la tumeur.
+- Les datasets Kaggle se recoupent entre eux : ce ne sont pas quatre cohortes indépendantes.
+
+[Modèles v3, fiche modèle et audit téléchargeable](https://github.com/Irfat69/Projet_Tumeur/releases/tag/gradio-demo-v3)
 
 <details>
-<summary><strong>Training and development</strong></summary>
+<summary><strong>Entraînement et développement</strong></summary>
 
-The reusable pipeline is in `src/brain_tumor/`. To prepare the pinned datasets and train new runs:
+Le code est dans `src/brain_tumor/`. Pour télécharger les datasets Kaggle et entraîner les modèles de la première version :
 
 ```bash
 python -m brain_tumor.data_audit --download
@@ -64,7 +141,17 @@ python train.py --task binary --run-dir outputs/runs/my_binary
 python train.py --task multiclass --run-dir outputs/runs/my_multiclass
 ```
 
-All run artifacts stay local. To use your new models:
+Pour refaire les modèles corrigés (BraTS 2020 est téléchargé depuis le miroir Kaggle `awsaf49/brats20-dataset-training-validation`, il faut respecter les conditions d'utilisation de BraTS) :
+
+```bash
+python -c "import kagglehub; kagglehub.dataset_download('awsaf49/brats20-dataset-training-validation')"
+python -m brain_tumor.brats_binary --out outputs/brats_binary_v2 --cap 10 --per-band 3
+python train.py --task binary --normalize --split-manifest outputs/brats_binary_v2/manifest.json \
+  --run-dir outputs/runs/brats_binary_v2 --epochs-head 30 --epochs-finetune 15 --threshold-rule youden
+python train.py --task multiclass --sources figshare --run-dir outputs/runs/figshare_multiclass
+```
+
+Ensuite, `python app.py` utilise ces deux modèles automatiquement. Tous les résultats restent en local. Pour tester d'autres runs :
 
 ```bash
 MRI_BINARY_RUN=outputs/runs/my_binary \
@@ -72,7 +159,7 @@ MRI_MULTICLASS_RUN=outputs/runs/my_multiclass \
 python app.py
 ```
 
-For Linux/WSL NVIDIA support, install `requirements/gpu.txt` and run `python -m brain_tumor.gpu`. Tests run on CPU without downloading models or datasets:
+Pour utiliser un GPU NVIDIA sous Linux/WSL : installer `requirements/gpu.txt` puis lancer `python -m brain_tumor.gpu`. Les tests tournent sur CPU, sans télécharger de modèle ni de dataset :
 
 ```bash
 python -m pip install -r requirements/dev.txt
@@ -81,7 +168,7 @@ ruff check .
 ruff format --check .
 ```
 
-The scientific archive records source versions, patient/export grouping, conflicts, baselines, uncertainty and external failure. Data sources are SARTAJ, Nickparvar, Praneet and Cheng/Figshare; they overlap and are not four independent cohorts. Comply with the original data terms. No blanket code/data license is granted by this repository.
+Sources des données : SARTAJ, Nickparvar, Praneet et Cheng/Figshare (Kaggle), et BraTS 2020. Il faut respecter les conditions d'utilisation de chaque dataset. Ce dépôt ne donne pas de licence générale sur le code ou les données.
 
 </details>
 
